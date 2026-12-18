@@ -1,0 +1,46 @@
+{
+  "name": "@aptrok/receipts",
+  "version": "0.2.0",
+  "description": "Know what your AI agent can change, and what it did: which tools move money or delete, a plain receipt of every change, and exact repeats stopped. Local, URL and self-hosted MCP servers, plus Claude Code and Codex hooks.",
+  "type": "module",
+  "bin": {
+    "receipts": "bin/receipts.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "agent",
+    "audit",
+    "audit-log",
+    "claude",
+    "claude-code",
+    "codex",
+    "cursor",
+    "proxy",
+    "stripe",
+    "observability"
+  ],
+  "license": "MIT",
+  "homepage": "https://aptrok.com/receipts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aptrok/receipts.git"
+  },
+  "bugs": "https://github.com/aptrok/receipts/issues",
+  "publishConfig": {
+    "access": "public"
+  }
+}

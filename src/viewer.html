@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipts</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111214'/%3E%3Cpath d='M10 7h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M13 12.5h6M13 16.5h6' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #F5F5F3; --card: #FFFFFF; --ink: #111214; --quiet: #6B6E76; --faint: #9C9EA5;
+  --line: #E6E6E2; --hair: #EEEEEB; --fill: #EBEBE8; --hover: #F8F8F6;
+  --accent: #2B4CD6; --accent-soft: #EDF0FC;
+  --green: #18794E; --orange: #B4530A; --orange-soft: #FDF2E6; --red: #C4291F; --red-soft: #FCEDEC;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0D0E10; --card: #17181B; --ink: #F2F2F0; --quiet: #A1A4AB; --faint: #6F727A;
+    --line: #26282D; --hair: #202226; --fill: #24262A; --hover: #1C1D21;
+    --accent: #93A5FF; --accent-soft: #1D2442;
+    --green: #4CC38A; --orange: #FFB170; --orange-soft: #2E1F10; --red: #FF8B82; --red-soft: #301614;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+code { font-family: var(--mono); font-size: .92em; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+/* Bar */
+.bar { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px); border-bottom: 1px solid var(--hair); }
+.bar-in { max-width: 960px; margin: 0 auto; padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 17px; letter-spacing: -.015em; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); position: relative; flex: none; }
+.dot.live { background: var(--green); }
+.dot.live::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--green); opacity: .25; animation: pulse 2.4s ease-out infinite; }
+@keyframes pulse { 0% { transform: scale(.5); opacity: .35; } 70%, 100% { transform: scale(1.4); opacity: 0; } }
+.pill { font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 3px 9px; border-radius: 99px; display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.pill button { border: 0; background: none; padding: 0; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font-size: 12px; }
+.spacer { flex: 1; }
+.seg { display: flex; background: var(--fill); border-radius: 9px; padding: 2px; }
+.seg button { border: 0; background: none; padding: 5px 12px; white-space: nowrap; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--quiet); cursor: pointer; transition: background .15s, color .15s; }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.04); }
+
+main { max-width: 960px; margin: 0 auto; padding: 0 24px 40px; }
+
+/* Numbers */
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 28px 0 22px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 15px; min-width: 0; }
+.stat .k { font-size: 13px; font-weight: 500; color: var(--quiet); }
+.stat .v { font-size: 32px; font-weight: 650; letter-spacing: -.025em; line-height: 1.15; margin: 6px 0 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat .s { font-size: 13px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat.warn { background: var(--orange-soft); border-color: color-mix(in srgb, var(--orange) 22%, var(--line)); }
+.stat.warn .k, .stat.warn .v, .stat.warn .s { color: var(--orange); }
+.stat.money .v { color: var(--accent); }
+
+/* Needs a look */
+.look { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 16px; margin-top: 24px; font-size: 14px; }
+.look svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.look.warn > svg { color: var(--orange); }
+.look.calm { color: var(--quiet); }
+.look.calm > svg { color: var(--green); }
+.look p { margin: 0; flex: 1 1 260px; }
+.look .o { color: var(--orange); font-weight: 600; }
+.look .r { color: var(--red); font-weight: 600; }
+.look button { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--accent); }
+.look button + button { margin-left: 14px; }
+.look + .stats { margin-top: 14px; }
+.red { color: var(--red); }
+
+/* Filters */
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.chip { border: 1px solid var(--line); background: transparent; color: var(--quiet); font-size: 13px; font-weight: 500; padding: 5px 12px; border-radius: 99px; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.chip span { color: var(--faint); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.chip:hover:not(:disabled) { color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.chip[aria-pressed="true"] span { color: var(--card); opacity: .65; }
+.chip:disabled { opacity: .45; cursor: default; }
+.chip i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.chip i.money { background: var(--accent); } .chip i.blocked { background: var(--orange); } .chip i.error { background: var(--red); }
+
+/* Timeline */
+.day { font-size: 13px; font-weight: 600; color: var(--quiet); margin: 22px 4px 8px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.row { display: grid; grid-template-columns: 62px 20px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 16px; cursor: pointer; border-top: 1px solid var(--hair); transition: background .12s; }
+.card > .row:first-child { border-top: 0; }
+.row:hover { background: var(--hover); }
+.row:focus-visible { outline-offset: -2px; border-radius: 0; }
+.time { font-size: 13px; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ic { display: flex; color: var(--faint); }
+.ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.s-ok .ic { color: var(--green); }
+.s-blocked .ic { color: var(--orange); }
+.s-error .ic { color: var(--red); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.main { min-width: 0; display: flex; flex-direction: column; }
+.title { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amt { font-weight: 650; margin-left: 8px; font-variant-numeric: tabular-nums; color: var(--accent); }
+.meta { font-family: var(--mono); font-size: 12px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.row.s-blocked { background: color-mix(in srgb, var(--orange-soft) 70%, var(--card)); }
+.row.s-error { background: color-mix(in srgb, var(--red-soft) 70%, var(--card)); }
+.row.s-blocked:hover { background: var(--orange-soft); }
+.row.s-error:hover { background: var(--red-soft); }
+.s-blocked .title, .s-blocked .amt, .s-blocked .time { color: var(--orange); }
+.s-error .title, .s-error .time { color: var(--red); }
+.end { display: flex; align-items: center; gap: 10px; }
+.badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
+.s-blocked .badge { color: var(--orange); background: var(--card); border: 1px solid color-mix(in srgb, var(--orange) 30%, var(--line)); }
+.s-error .badge { color: var(--red); background: var(--card); border: 1px solid color-mix(in srgb, var(--red) 30%, var(--line)); }
+.s-pending .badge, .s-unknown .badge { color: var(--quiet); background: var(--fill); }
+.chev { width: 14px; height: 14px; fill: none; stroke: var(--faint); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.row[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.row.new { animation: arrive .7s ease-out; }
+@keyframes arrive { from { background: var(--accent-soft); } to { background: transparent; } }
+
+.more { padding: 14px 16px 16px 122px; animation: open .18s ease-out; background: var(--hover); border-top: 1px solid var(--hair); }
+.rhead { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--quiet); margin-bottom: 12px; }
+.rhead b { font-family: var(--mono); font-weight: 600; color: var(--ink); letter-spacing: .04em; }
+.args { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+.args .h { font-size: 11.5px; font-weight: 600; color: var(--quiet); text-transform: uppercase; letter-spacing: .05em; padding: 8px 14px; background: var(--fill); }
+.rfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); flex-wrap: wrap; }
+.rfoot .facts { margin: 0; font-family: var(--mono); font-size: 11.5px; }
+@keyframes open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.kv { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); margin: 0; font-size: 13px; }
+.kv dt, .kv dd { padding: 8px 14px; border-top: 1px solid var(--hair); }
+.kv dt { color: var(--quiet); font-family: var(--mono); font-size: 12px; }
+.kv dd { margin: 0; font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.out { margin-top: 12px; background: var(--bg); border-radius: 10px; padding: 10px 12px; font-family: var(--mono); font-size: 12.5px; color: var(--quiet); overflow-wrap: anywhere; max-height: 160px; overflow: auto; }
+.out.err { background: var(--red-soft); color: var(--red); }
+.facts { margin-top: 10px; font-size: 12px; color: var(--faint); }
+.callout { background: var(--orange-soft); border: 1px solid color-mix(in srgb, var(--orange) 22%, var(--line)); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.callout p { margin: 0; font-size: 13.5px; flex: 1 1 320px; color: var(--orange); }
+.callout p b { display: block; font-size: 14.5px; margin-bottom: 2px; }
+.allowed { display: flex; align-items: center; gap: 6px; color: var(--green); font-weight: 600; flex: 0 0 auto !important; }
+.allowed svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.btn { border: 0; background: var(--ink); color: var(--card); font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.btn:disabled { opacity: .6; cursor: default; }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.btn.ghost:hover { background: var(--hover); }
+.more-rows { display: block; margin: 14px auto 0; }
+.none { color: var(--quiet); font-size: 14px; text-align: center; padding: 28px 0 8px; }
+
+/* Empty */
+.empty { background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-align: center; padding: 44px 24px 40px; margin-top: 18px; }
+.empty svg { width: 40px; height: 40px; fill: none; stroke: var(--faint); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.empty h2 { font-size: 17px; font-weight: 650; margin: 12px 0 6px; letter-spacing: -.01em; }
+.empty p { color: var(--quiet); font-size: 14px; max-width: 400px; margin: 0 auto 18px; }
+.empty .listen { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--quiet); margin: -4px 0 18px; }
+
+/* Tools */
+.tools { margin-top: 44px; }
+.tools h2 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; margin: 0 4px 2px; }
+.tools .sub { font-size: 13px; color: var(--quiet); margin: 0 4px 14px; }
+.tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.tcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 15px 18px 16px; display: flex; flex-direction: column; }
+.tcard header { display: flex; align-items: center; gap: 10px; }
+.av { width: 28px; height: 28px; border-radius: 7px; background: var(--fill); color: var(--quiet); display: grid; place-items: center; font-size: 13px; font-weight: 650; flex: none; text-transform: uppercase; }
+.tcard h3 { font-size: 15px; font-weight: 650; margin: 0; }
+.tcard header span { font-size: 12.5px; color: var(--faint); }
+.tcount { font-size: 13px; color: var(--quiet); margin: 8px 0 0; }
+.glabel { font-size: 11.5px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .05em; margin: 13px 0 6px; }
+.tchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tchip { font-size: 12.5px; padding: 3px 9px; border-radius: 7px; background: var(--fill); }
+.tchip.money { background: var(--accent-soft); color: var(--accent); }
+.tchip.del { background: var(--red-soft); color: var(--red); }
+.guard { font-size: 12.5px; color: var(--quiet); margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--hair); }
+.tcard .tchips:last-of-type { margin-bottom: 14px; }
+
+footer { max-width: 960px; margin: 0 auto; padding: 16px 24px 40px; font-size: 12.5px; color: var(--quiet); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+footer .inner { border-top: 1px solid var(--line); }
+footer a.btn { text-decoration: none; }
+footer a { color: var(--quiet); text-underline-offset: 2px; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--card); font-size: 13px; padding: 10px 16px; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.18); max-width: calc(100% - 32px); }
+.toast code { opacity: .8; }
+.loading { color: var(--faint); text-align: center; padding: 60px 0; font-size: 14px; }
+
+@media (max-width: 640px) {
+  .bar-in, main { padding-left: 16px; padding-right: 16px; }
+  .stats { grid-template-columns: 1fr; gap: 8px; margin-top: 18px; }
+  .stat { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; padding: 12px 14px; }
+  .stat .v { grid-column: 2; grid-row: 1 / span 2; font-size: 24px; margin: 0; }
+  .stat .s { grid-column: 1; }
+  .row { grid-template-columns: 56px 18px minmax(0, 1fr) auto; gap: 10px; padding: 11px 12px; }
+  .time { font-size: 12.5px; }
+  .more { padding-left: 16px; }
+  .look button + button { margin-left: 10px; }
+  .tgrid { grid-template-columns: 1fr; }
+  .chev { display: none; }
+}
+@media (max-width: 480px) {
+  .bar-in { height: auto; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; row-gap: 10px; }
+  .spacer { display: none; }
+  .seg { order: 3; flex: 1 0 100%; }
+  .seg button { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-in">
+    <div class="brand"><span class="dot" id="dot" title="Connecting"></span>Receipts</div>
+    <span class="pill" id="pill" hidden></span>
+    <span class="spacer"></span>
+    <div class="seg" id="range" role="group" aria-label="Time range">
+      <button data-range="1" aria-pressed="true">Today</button>
+      <button data-range="7" aria-pressed="false">7 days</button>
+      <button data-range="0" aria-pressed="false">All</button>
+    </div>
+  </div>
+</header>
+<main>
+  <div id="look"></div>
+  <section class="stats" id="stats" aria-live="polite"></section>
+  <div class="chips" id="chips" role="group" aria-label="Filter"></div>
+  <section id="list"><p class="loading">Loading…</p></section>
+  <section class="tools" id="tools"></section>
+</main>
+<footer id="foot"></footer>
+<div class="toast" id="toast" hidden>Receipts isn't running. Start it again with <code>npx @aptrok/receipts open</code></div>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const el = { look: $("#look"), stats: $("#stats"), chips: $("#chips"), list: $("#list"), tools: $("#tools"), foot: $("#foot"), dot: $("#dot"), pill: $("#pill"), toast: $("#toast") };
+  const state = { range: 1, filter: "all", demo: false, open: new Set(), allowedNow: {}, data: null, sig: "", seen: null, limit: 150 };
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const plural = (n, one, many = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  const svg = (body, cls = "") => `<svg viewBox="0 0 20 20" aria-hidden="true" class="${cls}">${body}</svg>`;
+  const ICON = {
+    ok: svg('<circle cx="10" cy="10" r="8"/><path d="M6.6 10.2l2.3 2.3 4.6-4.8"/>'),
+    blocked: svg('<path d="M7.1 2.4h5.8l4.7 4.7v5.8l-4.7 4.7H7.1l-4.7-4.7V7.1z"/><path d="M6.9 10h6.2"/>'),
+    error: svg('<circle cx="10" cy="10" r="8"/><path d="M7.5 7.5l5 5M12.5 7.5l-5 5"/>'),
+    pending: svg('<circle cx="10" cy="10" r="8" opacity=".3"/><path d="M10 2a8 8 0 0 1 8 8"/>', "spin"),
+    unknown: svg('<circle cx="10" cy="10" r="8" stroke-dasharray="2.4 3"/>'),
+  };
+  const CHEV = '<svg class="chev" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg>';
+  const RECEIPT = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 6h22v36l-3.7-2.8-3.6 2.8-3.7-2.8-3.7 2.8-3.6-2.8L13 42z"/><path d="M19 16h10M19 23h10M19 30h6"/></svg>';
+  const STATUS = { ok: "Done", error: "Failed", blocked: "Stopped", pending: "Running", unknown: "No answer" };
+
+  const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  function dayLabel(t) {
+    const d = new Date(t), now = new Date();
+    const diff = Math.round((dayStart(now) - dayStart(d)) / 86400000);
+    if (diff === 0) return "Today";
+    if (diff === 1) return "Yesterday";
+    return d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+  }
+  function fmtMoney(v, cur) {
+    if (cur) { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur.toUpperCase() }).format(v); } catch {} }
+    // No currency: we don't know the unit (cents or dollars), so show the number as the agent sent it.
+    return `amount ${v.toLocaleString(undefined, { maximumFractionDigits: 6 })}`;
+  }
+  const fmtMs = (ms) => ms == null ? "" : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s` : `${Math.round(ms / 60000)} min`;
+  const words = (s) => String(s).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  function human(server, tool) {
+    let t = words(tool); const s = words(server);
+    while (t.length > 1 && s.includes(t[0])) t = t.slice(1);
+    return t.join(" ") || String(tool);
+  }
+  const isMoney = (r) => (r.tags || []).includes("money");
+  function totals(rs) {
+    const m = new Map();
+    for (const r of rs) if (r.money && typeof r.money.value === "number" && r.money.currency) m.set(r.money.currency || "", (m.get(r.money.currency || "") || 0) + r.money.value);
+    return [...m].sort((a, b) => b[1] - a[1]);
+  }
+  const rangeWords = () => ({ 1: "today", 7: "in the last 7 days", 0: "yet" })[state.range];
+
+  // ---------- data ----------
+  async function load() {
+    try {
+      const res = await fetch(`/api/data?range=${state.range}${state.demo ? "&demo=1" : ""}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      live(true, data.demo);
+      const sig = [data.reads, data.receipts.length, data.receipts.map((r) => r.id + r.status).join(), Object.keys(data.allowed).join(), JSON.stringify(data.inventory).length].join("|");
+      if (sig !== state.sig) { state.sig = sig; state.data = data; render(); }
+    } catch { live(false); }
+  }
+  function live(ok, demo) {
+    el.dot.className = "dot" + (ok && !demo ? " live" : "");
+    el.dot.title = ok ? (demo ? "Example data" : "Live") : "Not connected";
+    el.toast.hidden = ok;
+  }
+  let timer;
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(async () => { if (!document.hidden) await load(); schedule(); }, state.range === 0 ? 6000 : 2000);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+
+  // ---------- drawing ----------
+  function render() {
+    const d = state.data;
+    if (!d) return;
+    if (!state.seen) state.seen = new Set(d.receipts.map((r) => r.id));
+    el.pill.hidden = !d.demo;
+    el.pill.innerHTML = d.demo ? `Example data${state.demo ? ' <button data-demo="0">Back to mine</button>' : ""}` : "";
+    renderLook(d);
+    renderStats(d);
+    renderChips(d);
+    renderList(d);
+    renderTools(d);
+    el.foot.innerHTML = `<span>${d.hosted ? "Stored on this server" : "Stored only on this computer"}, in <code>${esc(d.dir)}</code></span>${d.receipts.length ? `<a class="btn ghost" href="/export.csv?range=${state.range}${state.demo ? "&demo=1" : ""}">Export CSV</a>` : ""}`;
+    for (const r of d.receipts) state.seen.add(r.id);
+    const stopped = d.receipts.filter((r) => r.status === "blocked").length;
+    document.title = stopped && state.range === 1 ? `Receipts · ${stopped} stopped today` : "Receipts";
+  }
+
+  // One line that answers "is everything fine?" before anything else.
+  const WARN = svg('<path d="M10 3.2l7.4 13H2.6z"/><path d="M10 8.4v3.4M10 14.2v.1"/>');
+  function renderLook(d) {
+    const rs = d.receipts;
+    if (!rs.length) { el.look.innerHTML = ""; return; }
+    const stopped = rs.filter((r) => r.status === "blocked"), failed = rs.filter((r) => r.status === "error");
+    if (!stopped.length && !failed.length) {
+      el.look.innerHTML = `<div class="look calm">${ICON.ok}<p>Nothing needs a look ${rangeWords()}: no repeats stopped and no failed calls.</p></div>`;
+      return;
+    }
+    const st = totals(stopped);
+    const bits = [];
+    if (stopped.length) bits.push(`<span class="o">${plural(stopped.length, "repeat")} stopped${st.length ? ` (${esc(fmtMoney(st[0][1], st[0][0]))})` : ""}</span>`);
+    if (failed.length) bits.push(`<span class="r">${plural(failed.length, "call")} failed</span>`);
+    const n = stopped.length + failed.length;
+    el.look.innerHTML = `<div class="look warn">${WARN}<p><b>${n === 1 ? "1 needs" : `${n} need`} a look:</b> ${bits.join(" and ")}.</p><span>${
+      stopped.length ? '<button data-filter="blocked">Show stopped</button>' : ""}${failed.length ? '<button data-filter="error">Show failed</button>' : ""}</span></div>`;
+  }
+
+  function renderStats(d) {
+    const rs = d.receipts;
+    el.stats.hidden = !rs.length && !d.reads;
+    const changes = rs.filter((r) => r.status !== "blocked");
+    const failed = changes.filter((r) => r.status === "error").length;
+    const moneyOk = changes.filter((r) => isMoney(r) && r.status === "ok");
+    const stopped = rs.filter((r) => r.status === "blocked");
+    const mt = totals(moneyOk), st = totals(stopped);
+    const card = (k, v, s, cls = "") => `<div class="stat ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+    const reads = d.reads ? `${plural(d.reads, "read")} not listed` : "no reads";
+    const moneyCard = mt.length
+      ? card("Money moved", esc(fmtMoney(mt[0][1], mt[0][0])), `${plural(moneyOk.length, "change")} touched money${mt.length > 1 ? ` · +${mt.length - 1} more ${mt.length === 2 ? "currency" : "currencies"}` : ""}`, "money")
+      : card("Money changes", moneyOk.length.toLocaleString(), moneyOk.length ? "amounts not shown by the server" : "none so far");
+    el.stats.innerHTML =
+      card("Changes", changes.length.toLocaleString(), failed ? `<span class="red">${failed} failed</span> · ${reads}` : reads) +
+      moneyCard +
+      card("Stopped repeats", stopped.length.toLocaleString(),
+        st.length ? `would have moved ${esc(fmtMoney(st[0][1], st[0][0]))} again` : stopped.length ? "would have run twice" : "none so far",
+        stopped.length ? "warn" : "");
+  }
+
+  const FILTERS = [["all", "All"], ["money", "Money"], ["blocked", "Stopped"], ["error", "Failed"]];
+  const match = (r, f = state.filter) => f === "all" || (f === "money" ? isMoney(r) : r.status === f);
+  function renderChips(d) {
+    if (!d.receipts.length) { el.chips.innerHTML = ""; return; }
+    el.chips.innerHTML = FILTERS.map(([f, label]) => {
+      const n = d.receipts.filter((r) => match(r, f)).length;
+      return `<button class="chip" data-filter="${f}" aria-pressed="${state.filter === f}" ${n || f === "all" ? "" : "disabled"}>${f === "all" ? "" : `<i class="${f}"></i>`}${label}<span>${n.toLocaleString()}</span></button>`;
+    }).join("");
+  }
+
+  function renderList(d) {
+    if (!d.receipts.length) return renderEmpty(d);
+    const rs = d.receipts.filter((r) => match(r));
+    if (!rs.length) { el.list.innerHTML = `<p class="none">Nothing here ${rangeWords()}.</p>`; return; }
+    const shown = rs.slice(0, state.limit);
+    let html = "", day = "";
+    for (const r of shown) {
+      const label = dayLabel(r.t);
+      if (label !== day) { html += `${day ? "</div>" : ""}<h3 class="day">${esc(label)}</h3><div class="card">`; day = label; }
+      html += row(r, d);
+    }
+    html += "</div>";
+    if (rs.length > shown.length) html += `<button class="btn ghost more-rows" data-more>Show ${Math.min(150, rs.length - shown.length)} more</button>`;
+    el.list.innerHTML = html;
+  }
+
+  function row(r, d) {
+    const open = state.open.has(r.id);
+    const st = STATUS[r.status] ? r.status : "unknown";
+    const amt = r.money ? `<span class="amt">${esc(fmtMoney(r.money.value, r.money.currency))}</span>` : "";
+    const meta = [r.server, ...(st === "blocked" && r.repeatT ? [`same as ${fmtTime(r.repeatT)}`] : []), ...(r.details || [])];
+    const fresh = !state.seen.has(r.id) ? " new" : "";
+    return `<div class="row s-${st}${fresh}" data-id="${esc(r.id)}" role="button" tabindex="0" aria-expanded="${open}">
+      <span class="time">${fmtTime(r.t)}</span>
+      <span class="ic" title="${STATUS[st]}">${ICON[st]}</span>
+      <span class="main"><span class="title">${esc(r.title)}${amt}</span><span class="meta">${meta.map(esc).join(" · ")}</span></span>
+      <span class="end">${st === "ok" ? "" : `<span class="badge">${STATUS[st]}</span>`}${CHEV}</span>
+    </div>${open ? more(r, d) : ""}`;
+  }
+
+  function receiptText(r) {
+    const st = STATUS[r.status] || STATUS.unknown;
+    const lines = [
+      `Receipt ${r.id}`,
+      `${r.title}${r.money ? ` ${fmtMoney(r.money.value, r.money.currency)}` : ""} · ${st}${r.status === "blocked" && r.repeatT ? ` (same as ${fmtTime(r.repeatT)})` : ""}`,
+      [r.server, r.client && `from ${r.client}`].filter(Boolean).join(" · "),
+      new Date(r.t).toLocaleString([], { dateStyle: "medium", timeStyle: "medium" }),
+    ];
+    const args = r.args && typeof r.args === "object" ? Object.entries(r.args) : [];
+    for (const [k, v] of args) lines.push(`  ${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
+    if (r.error) lines.push(`Error: ${r.error}`);
+    return lines.join("\n");
+  }
+  async function copyReceipt(id, btn) {
+    const r = state.data?.receipts.find((x) => x.id === id);
+    if (!r) return;
+    const text = receiptText(r);
+    try { await navigator.clipboard.writeText(text); }
+    catch { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+    btn.textContent = "Copied";
+    setTimeout(() => { btn.textContent = "Copy receipt"; }, 1500);
+  }
+
+  function more(r, d) {
+    const parts = [`<div class="rhead"><span><b>RECEIPT</b> · ${esc(r.id)}</span><span>${esc([r.client && `from ${r.client}`, r.server].filter(Boolean).join(" · "))}</span></div>`];
+    if (r.status === "blocked") {
+      const until = state.allowedNow[r.key] || d.allowed[r.key];
+      parts.push(`<div class="callout"><p><b>Stopped before it ran twice.</b> It exactly matches the change that went through at ${fmtTime(r.repeatT)}, so Receipts told your agent it was already done.</p>${
+        until ? `<p class="allowed">${ICON.ok} Allowed once until ${fmtTime(until)}. Ask your agent to try again.</p>`
+              : `<button class="btn" data-allow="${esc(r.key)}">Allow it once</button>`}</div>`);
+    }
+    const args = r.args && typeof r.args === "object" ? Object.entries(r.args) : [];
+    if (args.length) parts.push(`<div class="args"><div class="h">What the agent sent</div><dl class="kv">${args.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(typeof v === "string" ? v : JSON.stringify(v))}</dd>`).join("")}</dl></div>`);
+    if (r.error) parts.push(`<div class="out err">${esc(r.error)}</div>`);
+    else if (r.result) parts.push(`<div class="out">${esc(r.result)}</div>`);
+    const facts = [new Date(r.t).toLocaleString([], { dateStyle: "medium", timeStyle: "medium" }), r.ms != null && `took ${fmtMs(r.ms)}`].filter(Boolean);
+    parts.push(`<div class="rfoot"><div class="facts">${facts.map(esc).join(" · ")}</div><button class="btn ghost" data-copy="${esc(r.id)}">Copy receipt</button></div>`);
+    return `<div class="more">${parts.join("")}</div>`;
+  }
+
+  function renderEmpty(d) {
+    const hasTools = Object.keys(d.inventory?.servers || {}).length > 0;
+    el.list.innerHTML = `<div class="empty">${RECEIPT}
+      <h2>${hasTools ? (state.range === 0 ? "Nothing yet." : `No changes ${rangeWords()}.`) : "Nothing here yet."}</h2>
+      <p>${hasTools ? "Ask your agent to do something with its tools, and each change shows up here as it happens."
+                    : "Run <code>npx @aptrok/receipts</code> in a terminal to put Receipts in front of your agent's tools."}</p>
+      ${hasTools && !d.demo ? '<div class="listen"><span class="dot live"></span>Listening for your agent\'s changes</div><br>' : ""}
+      ${d.demo ? "" : '<button class="btn ghost" data-demo="1">Show an example</button>'}</div>`;
+  }
+
+  function renderTools(d) {
+    const servers = Object.entries(d.inventory?.servers || {});
+    if (!servers.length) { el.tools.innerHTML = ""; return; }
+    const cards = servers.map(([name, s]) => {
+      const tools = Array.isArray(s.tools) ? s.tools : [];
+      const ch = tools.filter((t) => t.kind === "change");
+      const money = ch.filter((t) => t.money), del = ch.filter((t) => !t.money && t.destructive), other = ch.filter((t) => !t.money && !t.destructive);
+      const guarded = ch.filter((t) => t.guarded).length;
+      const group = (label, list, cls) => list.length ? `<div class="glabel">${label}</div><div class="tchips">${list.map((t) => `<span class="tchip ${cls}" title="${esc(t.description || t.name)}">${esc(human(name, t.name))}</span>`).join("")}</div>` : "";
+      const reads = tools.length - ch.length;
+      return { n: ch.length, html: `<article class="tcard">
+        <header><span class="av" aria-hidden="true">${esc(String(name).replace(/[^a-z0-9]/gi, "").slice(0, 1) || "#")}</span><h3>${esc(name)}</h3>${s.client ? `<span>${esc(s.client)}</span>` : ""}</header>
+        <p class="tcount">${ch.length ? `${plural(ch.length, "tool")} can change things` : "Only reads"}${reads && ch.length ? ` · ${reads} only read` : ""}</p>
+        ${group("Money", money, "money")}${group("Deletes", del, "del")}${group("Other changes", other, "")}
+        ${guarded ? `<p class="guard">Receipts stops exact repeats of ${guarded === ch.length ? (guarded === 1 ? "this one" : "all of these") : `${guarded} of these`}.</p>` : ""}
+      </article>` };
+    }).sort((a, b) => b.n - a.n);
+    const total = cards.reduce((a, c) => a + c.n, 0);
+    el.tools.innerHTML = `<h2>What your agent can change</h2><p class="sub">${plural(total, "tool")} that change things, across ${plural(cards.length, "server")}, from each server's own list.</p><div class="tgrid">${cards.map((c) => c.html).join("")}</div>`;
+  }
+
+  // ---------- actions ----------
+  async function allowOnce(key, btn) {
+    btn.disabled = true;
+    btn.textContent = "Allowing…";
+    try {
+      const res = await fetch(`/api/allow${state.demo ? "?demo=1" : ""}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+      const j = await res.json();
+      if (!j.ok) throw new Error();
+      state.allowedNow[key] = j.until;
+      render();
+    } catch {
+      btn.disabled = false;
+      btn.textContent = "Try again";
+    }
+  }
+  function toggle(id) {
+    state.open.has(id) ? state.open.delete(id) : state.open.add(id);
+    render();
+    const rowEl = document.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
+    if (rowEl) rowEl.focus({ preventScroll: true });
+  }
+  function setRange(r) {
+    state.range = r;
+    state.sig = "";
+    state.limit = 150;
+    for (const b of document.querySelectorAll("[data-range]")) b.setAttribute("aria-pressed", String(Number(b.dataset.range) === r));
+    load();
+    schedule();
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-range],[data-filter],[data-allow],[data-copy],[data-demo],[data-more],.row");
+    if (!t) return;
+    if (t.dataset.range != null) setRange(Number(t.dataset.range));
+    else if (t.dataset.filter) { state.filter = t.dataset.filter; render(); if (t.closest(".look")) el.chips.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    else if (t.dataset.allow) allowOnce(t.dataset.allow, t);
+    else if (t.dataset.copy) copyReceipt(t.dataset.copy, t);
+    else if (t.dataset.demo) { state.demo = t.dataset.demo === "1"; state.filter = "all"; state.seen = null; state.sig = ""; load(); }
+    else if (t.dataset.more != null) { state.limit += 150; render(); }
+    else if (t.classList.contains("row")) toggle(t.dataset.id);
+  });
+  document.addEventListener("keydown", (e) => {
+    const t = e.target;
+    if (t.classList && t.classList.contains("row") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(t.dataset.id); }
+  });
+
+  load();
+  schedule();
+})();
+</script>
+</body>
+</html>
