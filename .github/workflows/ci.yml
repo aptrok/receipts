@@ -7,8 +7,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         node: [18, 20, 22]
+        # One macOS job is enough to catch Mac-only paths; GitHub's Mac runners are scarce.
+        include:
+          - os: macos-latest
+            node: 22
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
