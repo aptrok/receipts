@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawnSync, spawn } from "node:child_process";
 import { BIN, FAKE, tmp, mcpClient, text, readJsonl } from "./helpers.js";
 import { startFakeHttp } from "./fixtures/fake-http-server.js";
+import { knownConfigs } from "../src/configs.js";
 
 // Like spawnSync, but lets this process keep answering as the fake servers.
 const runCli = (args, opts) =>
@@ -21,7 +22,7 @@ test("set up finds the apps, asks the servers, adds Receipts, records a change, 
   const locked = await startFakeHttp({ oauth: true });
   t.after(() => Promise.all([open.close(), locked.close()]));
   const home = tmp(), cwd = tmp(), data = path.join(tmp(), "data");
-  const desktop = path.join(home, ".config", "Claude", "claude_desktop_config.json");
+  const desktop = knownConfigs(cwd, home, process.platform, { XDG_CONFIG_HOME: path.join(home, ".config"), APPDATA: path.join(home, "AppData", "Roaming") }).find((c) => c.app === "Claude Desktop").file;
   fs.mkdirSync(path.dirname(desktop), { recursive: true });
   const original = {
     globalShortcut: "",
