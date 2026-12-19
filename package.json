@@ -1,6 +1,6 @@
 {
   "name": "@aptrok/receipts",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Know what your AI agent can change, and what it did: which tools move money or delete, a plain receipt of every change, and exact repeats stopped. Local, URL and self-hosted MCP servers, plus Claude Code and Codex hooks.",
   "type": "module",
   "bin": {
