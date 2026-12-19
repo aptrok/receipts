@@ -1,5 +1,7 @@
 # Receipts
 
+[![aptrok/receipts MCP server](https://glama.ai/mcp/servers/aptrok/receipts/badges/card.svg)](https://glama.ai/mcp/servers/aptrok/receipts)
+
 Know what your AI agent can change, and what it did. One command shows which of its tools can move money or delete things. Then every change it makes gets a plain receipt, and exact repeats, like the same refund twice, are stopped.
 
 ```bash
