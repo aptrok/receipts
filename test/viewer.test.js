@@ -79,3 +79,21 @@ test("exports CSV and serves example data on request", async () => {
   assert.ok(demo.receipts.some((x) => x.status === "blocked"));
   assert.ok(!fs.existsSync(path.join(dir, "demo")), "example data is never written");
 });
+
+test("running open again reopens the page that's already running", async (t) => {
+  const { spawn } = await import("node:child_process");
+  const { BIN, tmp } = await import("./helpers.js");
+  const env = { ...process.env, RECEIPTS_DIR: tmp() };
+  const port = String(46000 + Math.floor(Math.random() * 1000));
+  const first = spawn(process.execPath, [BIN, "open", "--no-open", "--port", port], { env });
+  t.after(() => first.kill());
+  await new Promise((r) => first.stdout.on("data", (d) => String(d).includes(port) && r()));
+
+  const second = spawn(process.execPath, [BIN, "open", "--no-open", "--port", port], { env });
+  let out = "";
+  second.stdout.on("data", (d) => (out += d));
+  const code = await new Promise((r) => second.on("exit", r));
+  assert.equal(code, 0);
+  assert.match(out, /already open/);
+  assert.match(out, new RegExp(`127\\.0\\.0\\.1:${port}`));
+});

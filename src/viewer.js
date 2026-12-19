@@ -67,14 +67,14 @@ export function viewerHandler({ demo = false, local = true } = {}) {
   return (req, res) => {
     const host = req.headers.host || "";
     const url = new URL(req.url, "http://localhost");
+    const showDemo = demo || url.searchParams.get("demo") === "1";
     const send = (code, type, body, headers = {}) => {
-      res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers });
+      res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Receipts": showDemo ? "demo" : "live", ...headers });
       res.end(body);
     };
     // Only answer this computer: refuse other host names (DNS rebinding) and other sites' requests.
     if (local && !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(403, "text/plain", "Forbidden");
     const range = Math.max(0, Math.min(3650, parseInt(url.searchParams.get("range") ?? "1", 10) || 0));
-    const showDemo = demo || url.searchParams.get("demo") === "1";
 
     if (req.method === "GET" && url.pathname === "/") {
       return send(200, "text/html; charset=utf-8", fs.readFileSync(PAGE, "utf8"), {
@@ -117,10 +117,31 @@ export function createViewer({ demo = false } = {}) {
   return http.createServer(viewerHandler({ demo }));
 }
 
+// Is a Receipts page of the same kind already answering on this port?
+export function pageAt(port, demo) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: "127.0.0.1", port, path: "/api/data", timeout: 1000 }, (res) => {
+      res.resume();
+      resolve(res.headers["x-receipts"] === (demo ? "demo" : "live"));
+    });
+    req.on("timeout", () => req.destroy());
+    req.on("error", () => resolve(false));
+  });
+}
+
 export function openViewer({ demo = false, port = 4545, open = true, intro } = {}) {
   const server = createViewer({ demo });
   let tries = 0;
-  server.on("error", (e) => {
+  server.on("error", async (e) => {
+    if (e.code === "EADDRINUSE" && (await pageAt(port, demo))) {
+      // Running `open` again reopens the page that's already running instead of starting a second one.
+      const url = `http://127.0.0.1:${port}`;
+      say();
+      say(`  ${c.bold("Receipts")} is already open at ${c.cyan(url)}`);
+      say();
+      if (open) openBrowser(url);
+      return;
+    }
     if (e.code === "EADDRINUSE" && tries++ < 20) server.listen(++port, "127.0.0.1");
     else {
       say(c.red(`  Couldn't start the page: ${e.message}`));
