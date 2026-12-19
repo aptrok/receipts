@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { BIN, FAKE, tmp, text, readJsonl } from "./helpers.js";
 import { startFakeHttp } from "./fixtures/fake-http-server.js";
 
@@ -130,4 +130,55 @@ test("won't listen beyond this computer without a key", () => {
   const bad = spawnSync(process.execPath, [BIN, "serve", "--config", path.join(tmp(), "missing.json")], { env, encoding: "utf8", timeout: 5000 });
   assert.equal(bad.status, 2);
   assert.match(bad.stdout, /couldn't read/);
+});
+
+test("records cloud sessions' hook reports sent to /hook/<app>", async (t) => {
+  const { base, dir } = await startServe(t, {});
+  const report = { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "git push origin main" }, tool_response: {} };
+  const post = (p, body, headers = { Authorization: `Bearer ${KEY}` }) => fetch(`${base}${p}`, { method: "POST", headers, body: JSON.stringify(body) });
+  assert.equal((await post("/hook/claude-code", report, {})).status, 401, "needs the key");
+  assert.equal((await post("/hook/notepad", report)).status, 404);
+  assert.equal((await fetch(`${base}/hook/claude-code`, { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: "not json" })).status, 400);
+  assert.equal((await post("/hook/claude-code", report)).status, 204);
+  const start = readJsonl(dir).find((e) => e.phase === "start");
+  assert.equal(start.args.command, "git push origin main");
+  assert.equal(start.client, "Claude Code (cloud)");
+});
+
+test("the committed cloud hook sends reports with curl, and does nothing without RECEIPTS_URL", async (t) => {
+  const { cloudHookCommand } = await import("../src/hooks.js");
+  const { base, dir } = await startServe(t, {});
+  // Async: the server runs in this process, so a blocking spawn would starve it.
+  const sh = (env) =>
+    new Promise((resolve) => {
+      const c = spawn("sh", ["-c", cloudHookCommand()], { env: { PATH: process.env.PATH, ...env } });
+      let stdout = "";
+      c.stdout.on("data", (d) => (stdout += d));
+      c.on("close", (status) => resolve({ status, stdout }));
+      c.stdin.end(input);
+    });
+  const input = JSON.stringify({ hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: "/repo/x.js" }, tool_response: {} });
+  const off = await sh({});
+  assert.equal(off.status, 0);
+  assert.equal(readJsonl(dir).length, 0);
+  const on = await sh({ RECEIPTS_URL: base, RECEIPTS_TOKEN: KEY });
+  assert.equal(on.status, 0);
+  assert.equal(on.stdout, "", "prints nothing");
+  assert.equal(readJsonl(dir).find((e) => e.phase === "start").args.path, "/repo/x.js");
+  const down = await sh({ RECEIPTS_URL: "http://127.0.0.1:9", RECEIPTS_TOKEN: KEY });
+  assert.equal(down.status, 0, "a server that's down never blocks the agent");
+});
+
+test("the OpenCode plugin sends each tool call to the server", async (t) => {
+  const { base, dir } = await startServe(t, {});
+  process.env.RECEIPTS_URL = base;
+  process.env.RECEIPTS_TOKEN = KEY;
+  t.after(() => { delete process.env.RECEIPTS_URL; delete process.env.RECEIPTS_TOKEN; });
+  const { Receipts } = await import("../integrations/opencode/receipts.js");
+  const hooks = await Receipts({});
+  await hooks["tool.execute.before"]({ tool: "bash", sessionID: "s1", callID: "c1" }, { args: { command: "git push origin main" } });
+  await hooks["tool.execute.after"]({ tool: "bash", sessionID: "s1", callID: "c1" }, { title: "", output: "", metadata: {} });
+  const start = readJsonl(dir).find((e) => e.phase === "start");
+  assert.equal(start.client, "OpenCode (cloud)");
+  assert.equal(start.args.command, "git push origin main");
 });

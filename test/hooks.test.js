@@ -118,3 +118,55 @@ test("set up adds the hooks for a coding agent with no tool servers, and undo ta
   assert.match(undo.stdout, /Took Receipts out of 1 server and the hooks in Claude Code/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8")).hooks, undefined);
 });
+
+test("cloud --write adds the hook to the repository's settings once, keeping the rest", async () => {
+  // Claude Code's file is checked closely; Codex's and Gemini CLI's use the same code.
+  const { writeCloudHook } = await import("../src/hooks.js");
+  const repo = tmp();
+  fs.mkdirSync(path.join(repo, ".claude"));
+  const file = path.join(repo, ".claude", "settings.json");
+  fs.writeFileSync(file, JSON.stringify({ permissions: { allow: ["Bash(npm test)"] }, hooks: { PostToolUse: [{ hooks: [{ type: "command", command: "echo mine" }] }] } }));
+  writeCloudHook(repo);
+  writeCloudHook(repo);
+  const data = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.deepEqual(data.permissions, { allow: ["Bash(npm test)"] });
+  assert.equal(data.hooks.PostToolUse.length, 2, "yours, plus one of ours");
+  assert.equal(data.hooks.PostToolUse[0].hooks[0].command, "echo mine");
+  assert.match(data.hooks.PostToolUse[1].hooks[0].command, /RECEIPTS_URL.*\/hook\/claude-code/);
+  assert.equal(data.hooks.PostToolUseFailure.length, 1);
+  assert.ok(!fs.existsSync(file + ".receipts-backup"), "no backup file to commit by mistake");
+
+  const codex = JSON.parse(fs.readFileSync(path.join(repo, ".codex", "hooks.json"), "utf8"));
+  assert.match(codex.hooks.PostToolUse[0].hooks[0].command, /\/hook\/codex/);
+  const gemini = JSON.parse(fs.readFileSync(path.join(repo, ".gemini", "settings.json"), "utf8"));
+  assert.match(gemini.hooks.AfterTool[0].hooks[0].command, /\/hook\/gemini/);
+
+  const empty = tmp();
+  assert.equal(writeCloudHook(empty).length, 3);
+  assert.ok(fs.existsSync(path.join(empty, ".claude", "settings.json")));
+});
+
+test("receipts cloud explains the steps", () => {
+  const r = spawnSync(process.execPath, [BIN, "cloud"], { encoding: "utf8" });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /RECEIPTS_URL/);
+  assert.match(r.stdout, /cloud --write/);
+});
+
+test("reads reports from OpenCode, OpenClaw and Hermes", () => {
+  const oc = toEvents("opencode", { tool_name: "bash", tool_input: { command: "npm publish" } });
+  assert.equal(oc[0].client, "OpenCode");
+  assert.equal(oc[0].args.command, "npm publish");
+  assert.equal(toEvents("opencode", { tool_name: "edit", tool_input: { filePath: "/repo/a.ts" } })[0].args.path, "/repo/a.ts");
+  assert.deepEqual(phases(toEvents("opencode", { tool_name: "read", tool_input: { filePath: "/x" } })), ["read"]);
+
+  const claw = toEvents("openclaw", { hook_event_name: "PostToolUseFailure", tool_name: "exec", tool_input: { command: "rm -rf build" }, error: "denied" });
+  assert.equal(claw[0].client, "OpenClaw");
+  assert.equal(claw[0].tool, "run_command");
+  assert.equal(claw[1].status, "error");
+
+  const hermes = toEvents("hermes", { tool_name: "terminal", tool_input: { command: "git push" } });
+  assert.equal(hermes[0].client, "Hermes");
+  assert.equal(hermes[0].args.command, "git push");
+  assert.equal(toEvents("hermes", { tool_name: "write_file", tool_input: { path: "/srv/x" } })[0].args.path, "/srv/x");
+});

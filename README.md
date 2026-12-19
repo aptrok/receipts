@@ -58,6 +58,7 @@ Receipts is a small pass-through between the app and each MCP server. Messages g
 | `npx @aptrok/receipts undo` | Take Receipts out of every app, hooks included. |
 | `npx @aptrok/receipts signin <url>` | Sign in to a server at a URL for Receipts, again. |
 | `npx @aptrok/receipts serve` | Run Receipts as a server, for agents in the cloud. See below. |
+| `npx @aptrok/receipts cloud` | Record cloud sessions' commands and file edits on that server. `--write` adds the hook to this repository. |
 
 ### Any other MCP client
 
@@ -109,6 +110,34 @@ Or without Docker: `RECEIPTS_TOKEN=... npx @aptrok/receipts serve --host 0.0.0.0
 - **Servers at a URL that use OAuth**: sign in on your own computer with `RECEIPTS_DIR=./data npx @aptrok/receipts signin <url>`, then copy `./data/auth` into the server's `/data`. Tokens refresh themselves from there.
 - Your tool servers' keys live on your server, in `receipts.json` and the environment. Receipts sends nothing anywhere else.
 
+### Cloud sessions: commands and file edits
+
+A cloud session, like Claude Code on the web or Codex cloud, runs on a machine that's thrown away when the session ends, so it can't keep receipts itself. Instead, a hook in your repository sends each command and file edit to your `receipts serve`, and they show up on its page marked "(cloud)".
+
+```
+cloud session  ──hook──▶  https://receipts.example.com/hook/claude-code  ──▶  your receipts page
+```
+
+1. Run `receipts serve` as above. It doesn't need any tool servers for this: without a `receipts.json` it only records hooks.
+2. In your repository, run `npx @aptrok/receipts cloud --write`. It adds the hook for Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`) and Gemini CLI (`.gemini/settings.json`); commit and push them.
+3. In your cloud environment's settings, set `RECEIPTS_URL` to your server's address and `RECEIPTS_TOKEN` to its key (as a network secret for that host, if your platform offers one), and allow your server's host in its network settings.
+
+The hook is a single `curl` command, so nothing is installed in the session. It does nothing without `RECEIPTS_URL`, so it's safe for everyone who uses the repository, and if your server is down, the session carries on. It sends the hook's report, which can include what a command printed, to your server and nowhere else. Commands are recorded, not stopped. To take it out, delete the entries that mention `RECEIPTS_URL` from those files.
+
+Tested with Claude Code. Codex and Gemini CLI use the same report format as their local hooks, which are tested, but whether their cloud versions run repository hooks isn't confirmed (Codex loads `.codex/hooks.json` only for trusted projects).
+
+### Other agents: OpenCode, OpenClaw, Hermes
+
+Any agent that connects to tool servers over MCP gets those calls recorded just by pointing the server at Receipts, as above. For their own built-in commands and edits, the package has a small add-on for each in `integrations/`. Each sends to `$RECEIPTS_URL/hook/<agent>` and does nothing without `RECEIPTS_URL`. These are written from each project's documentation and **not yet tested**; please open an issue if one doesn't work.
+
+| Agent | Add-on | How to add it |
+|---|---|---|
+| OpenCode | `integrations/opencode/receipts.js` | Copy it into `.opencode/plugins/` in your repository (or `~/.config/opencode/plugins/`). |
+| OpenClaw | `integrations/openclaw/` | `openclaw plugins install --link ./integrations/openclaw`, then `openclaw plugins enable receipts`. |
+| Hermes | `integrations/hermes/config.yaml` | Add its `hooks:` entry to your agent's `config.yaml`. |
+
+Cursor isn't covered yet: we couldn't confirm its hook format. Tool servers that the agent's vendor runs for you (connectors added in a web app) never pass through your machine or server, so Receipts can't see them.
+
 ## Your settings
 
 Set up saves a copy of each settings file next to it as `.receipts-backup` before the first change, and `undo` puts every server and hook back as it was. (In Codex's TOML, `undo` puts back the same settings; a comment inside a server's `args` may not survive, which is why the backup is kept.) Quit Claude Code before you run setup or `undo`: while it runs, it can write its old settings back. Running setup again is safe. Settings files with comments, and project files you share with others, are left alone unless you ask. Run `undo` before you delete `~/.aptrok`.
@@ -118,7 +147,7 @@ Set up saves a copy of each settings file next to it as `.receipts-backup` befor
 - A repeat is the same tool with the same details. If the agent changes a detail, it goes through.
 - Receipts records what the server answered. It doesn't check that the change happened in the other system.
 - Hooks record commands and edits after they run; only calls through Receipts can be stopped.
-- An agent in the cloud is only seen through the tool servers it reaches via `receipts serve`. Its own built-in actions (browsing, code it runs in the vendor's sandbox) never pass through Receipts.
+- An agent in the cloud is only seen through the tool servers it reaches via `receipts serve`, and through the cloud hooks above (tested with Claude Code). Other cloud agents' built-in actions (browsing, code they run in the vendor's sandbox) never pass through Receipts.
 - Connectors you add inside claude.ai or ChatGPT go straight from the vendor to the server. Add your `receipts serve` address as the connector instead to see them. In Claude Code, the hook still records their calls.
 - Cursor's hooks aren't supported yet. Its tool servers are.
 - Codex: servers that sign in through ChatGPT (`auth = "chatgpt"`) or a header helper are left alone, and so are config files with TOML Receipts doesn't fully understand.

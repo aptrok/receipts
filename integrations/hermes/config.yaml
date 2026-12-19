@@ -1,0 +1,6 @@
+# Receipts for Hermes: add this to the hooks: block of your agent's config.yaml. It sends each
+# tool call to your Receipts server. Set RECEIPTS_URL (and RECEIPTS_TOKEN) where Hermes runs;
+# without RECEIPTS_URL it does nothing. https://github.com/aptrok/receipts
+hooks:
+  post_tool_call:
+    - command: '[ -z "$RECEIPTS_URL" ] || curl -s -m 5 -o /dev/null -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $RECEIPTS_TOKEN" --data-binary @- "$RECEIPTS_URL/hook/hermes" || true'

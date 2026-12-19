@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Receipts: see every change your agent makes. https://aptrok.com/receipts
 import fs from "node:fs";
+import path from "node:path";
 
 const VERSION = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const argv = process.argv.slice(2);
@@ -17,6 +18,7 @@ function help() {
   w("  npx @aptrok/receipts scan     what your agent can change, without setting up");
   w("  npx @aptrok/receipts undo     take Receipts out of your apps");
   w("  npx @aptrok/receipts serve    run it as a server for agents in the cloud (see the README)");
+  w("  npx @aptrok/receipts cloud    record cloud sessions on that server");
   w("");
   w("  https://aptrok.com/receipts");
   w("");
@@ -86,9 +88,38 @@ else if (cmd === "serve") {
   const opt = (n) => (rest.indexOf(n) >= 0 ? rest[rest.indexOf(n) + 1] : undefined);
   serve({
     config: opt("--config") || defaultConfig(),
+    configGiven: !!(opt("--config") || process.env.RECEIPTS_CONFIG),
     port: Number(opt("--port") || process.env.PORT || 8080),
     host: opt("--host") || process.env.HOST || "127.0.0.1",
   });
+} else if (cmd === "cloud") {
+  const { writeCloudHook } = await import("../src/hooks.js");
+  const w = (s) => process.stdout.write(s + "\n");
+  w("");
+  w("  Record cloud sessions (Claude Code, Codex, Gemini CLI) on your own Receipts server.");
+  w("");
+  if (rest.includes("--write")) {
+    try {
+      const files = writeCloudHook(process.cwd());
+      w(`  Added the hook to ${files.map((f) => path.relative(process.cwd(), f)).join(", ")}. Commit and push them.`);
+    } catch (e) {
+      w(`  Couldn't add the hook: ${e.message}`);
+      process.exitCode = 1;
+    }
+  } else {
+    w("  1. Run `receipts serve` where the internet can reach it, with RECEIPTS_TOKEN set (see the README).");
+    w("  2. In this repository: npx @aptrok/receipts cloud --write");
+    w("     It adds a hook to .claude/settings.json, .codex/hooks.json and .gemini/settings.json. Commit and push them.");
+  }
+  w("");
+  w("  In your cloud environment's settings:");
+  w("    RECEIPTS_URL    your server's address, e.g. https://receipts.example.com");
+  w("    RECEIPTS_TOKEN  your server's key (as a network secret for that host, if your platform offers one)");
+  w("    and allow your server's host in its network settings.");
+  w("");
+  w("  Without RECEIPTS_URL the hook does nothing, so it's safe for everyone who uses the repository.");
+  w("  OpenCode, OpenClaw and Hermes: see integrations/ in the package and the README.");
+  w("");
 } else if (cmd === "hook") {
   const { runHook } = await import("../src/hooks.js");
   await runHook(rest[0] || "");

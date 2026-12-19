@@ -134,6 +134,10 @@ export function commandLooks(cmd) {
   });
 }
 
+// Harnesses that can report to Receipts. The last three send through a plugin or hook snippet
+// (integrations/), shaped like Claude Code's report: { tool_name, tool_input, error }.
+export const CLIENTS = { "claude-code": "Claude Code", codex: "Codex", gemini: "Gemini CLI", opencode: "OpenCode", openclaw: "OpenClaw", hermes: "Hermes" };
+
 const BUILT_IN = {
   // Claude Code
   Bash: "run_command", Write: "write_file", Edit: "edit_file", MultiEdit: "edit_file", NotebookEdit: "edit_notebook",
@@ -141,10 +145,17 @@ const BUILT_IN = {
   shell: "run_command", exec_command: "run_command", local_shell: "run_command", apply_patch: "edit_files",
   // Gemini CLI
   run_shell_command: "run_command", write_file: "write_file", replace: "edit_file",
+  // OpenCode
+  bash: "run_command", write: "write_file", edit: "edit_file", patch: "edit_files",
+  // OpenClaw (apply_patch is shared with Codex)
+  exec: "run_command",
+  // Hermes
+  terminal: "run_command",
 };
 const READS = new Set(
   ("Read Glob Grep LS WebSearch WebFetch NotebookRead TodoWrite Task ExitPlanMode BashOutput KillShell ListMcpResourcesTool ReadMcpResourceTool " +
-    "read_file read_many_files list_directory glob search_file_content google_web_search web_fetch save_memory view_image update_plan").split(" "),
+    "read_file read_many_files list_directory glob search_file_content google_web_search web_fetch save_memory view_image update_plan " +
+    "read grep list webfetch todowrite todoread search_files web_search").split(" "),
 );
 
 function patchFiles(patch) {
@@ -157,7 +168,7 @@ function patchFiles(patch) {
 export function toEvents(app, input, proxied = new Set()) {
   const name = String(input?.tool_name || "");
   if (!name) return [];
-  const client = { "claude-code": "Claude Code", codex: "Codex", gemini: "Gemini CLI" }[app] || app;
+  const client = CLIENTS[app] || app;
   const t = new Date().toISOString();
   const ti = input.tool_input && typeof input.tool_input === "object" ? input.tool_input : {};
   const failed = input.hook_event_name === "PostToolUseFailure" || !!input.tool_response?.error;
@@ -194,10 +205,10 @@ export function toEvents(app, input, proxied = new Set()) {
       args = { command: scrub(shown).slice(0, 400), ...(ti.description ? { description: String(ti.description).slice(0, 200) } : {}) };
     }
   } else if (tool === "edit_files") {
-    const files = patchFiles(ti.command ?? ti.input ?? ti.patch ?? "");
+    const files = patchFiles(ti.command ?? ti.input ?? ti.patch ?? ti.patchText ?? "");
     args = { files, path: files[0] };
   } else if (BUILT_IN[name]) {
-    args = { path: ti.file_path ?? ti.path ?? ti.notebook_path ?? ti.absolute_path };
+    args = { path: ti.file_path ?? ti.filePath ?? ti.path ?? ti.notebook_path ?? ti.absolute_path };
   } else {
     if (classify(name).kind === "read") return [{ ...base, phase: "read", server: client, tool: name }];
     args = store.clean(ti);
@@ -237,4 +248,43 @@ export async function runHook(app) {
     for (const e of toEvents(app, JSON.parse(text), proxied())) store.append(e);
   } catch {}
   process.exit(0);
+}
+
+// ---------- cloud sessions ----------
+// A cloud session (Claude Code on the web, and the like) runs on a machine that is thrown away
+// when it ends, so a receipt written there is lost. Its hook sends each report to your own
+// `receipts serve` instead, which keeps it. The hook is one curl command: curl is already on
+// those machines and follows their HTTPS proxy, and nothing has to be installed first. Without
+// RECEIPTS_URL it does nothing, so it's safe to commit for everyone who uses the repository.
+const CLOUD_MARK = /RECEIPTS_URL.*\/hook\//;
+export const cloudHookCommand = (app = "claude-code") =>
+  `[ -z "$RECEIPTS_URL" ] || curl -s -m 5 -o /dev/null -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $RECEIPTS_TOKEN" --data-binary @- "$RECEIPTS_URL/hook/${app}" || true`;
+
+const cloudOurs = (group) => Array.isArray(group?.hooks) && group.hooks.some((h) => CLOUD_MARK.test(String(h?.command || "")));
+
+// Adds the cloud hook to a repository's shared settings for Claude Code (.claude/settings.json),
+// Codex (.codex/hooks.json, used once the project is trusted) and Gemini CLI (.gemini/settings.json),
+// replacing an older copy and keeping everything else. No backup files: they would get committed.
+const REPO_HOOKS = [
+  { id: "claude-code", file: [".claude", "settings.json"], events: ["PostToolUse", "PostToolUseFailure"] },
+  { id: "codex", file: [".codex", "hooks.json"], events: ["PostToolUse"] },
+  { id: "gemini", file: [".gemini", "settings.json"], events: ["AfterTool"] },
+];
+export function writeCloudHook(repo, apps = REPO_HOOKS.map((a) => a.id)) {
+  const written = [];
+  for (const a of REPO_HOOKS.filter((a) => apps.includes(a.id))) {
+    const file = path.join(repo, ...a.file);
+    const data = readJson(file);
+    if (data === null || typeof data !== "object" || Array.isArray(data)) throw new Error(`${file} isn't JSON Receipts can safely change`);
+    const hooks = { ...(data.hooks || {}) };
+    for (const ev of a.events) {
+      const list = (Array.isArray(hooks[ev]) ? hooks[ev] : []).filter((g) => !cloudOurs(g));
+      list.push({ hooks: [{ type: "command", command: cloudHookCommand(a.id), ...(a.id === "gemini" ? { name: "receipts" } : {}) }] });
+      hooks[ev] = list;
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ ...data, hooks }, null, 2) + "\n");
+    written.push(file);
+  }
+  return written;
 }

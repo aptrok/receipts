@@ -12,6 +12,7 @@ import { remoteFrom } from "./proxy.js";
 import { authFor } from "./oauth.js";
 import { viewerHandler } from "./viewer.js";
 import * as store from "./store.js";
+import { toEvents, CLIENTS } from "./hooks.js";
 
 const MAX_BODY = 4 * 1024 * 1024;
 const IDLE_MS = 30 * 60 * 1000;
@@ -26,7 +27,6 @@ export function loadServeConfig(file) {
       throw new Error(`"${name}" needs a command, or a url`);
     out[name] = entry;
   }
-  if (!Object.keys(out).length) throw new Error("no servers in the config");
   return { servers: out, windowMs: raw.window ? Number(raw.window) * 60000 : undefined };
 }
 
@@ -62,6 +62,21 @@ function readBody(req) {
 export function createServeHandler({ servers, token, windowMs = 10 * 60 * 1000, log = () => {} }) {
   const sessions = new Map(); // id -> session
   const page = viewerHandler({ local: false });
+  const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const proxiedNames = new Set(Object.keys(servers).map(norm));
+
+  // POST /hook/<app>: a cloud session's hook report (see cloudHookCommand in hooks.js).
+  async function hook(req, res, app) {
+    if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
+    let input;
+    try {
+      input = JSON.parse(await readBody(req));
+    } catch (e) {
+      return res.writeHead(e.status || 400, { "Content-Type": "text/plain" }).end("Receipts: send the hook's JSON report.");
+    }
+    for (const e of toEvents(app, input, proxiedNames)) store.append(e.client ? { ...e, client: `${e.client} (cloud)` } : e);
+    res.writeHead(204).end();
+  }
 
   function openSession(name) {
     const entry = servers[name];
@@ -242,6 +257,11 @@ export function createServeHandler({ servers, token, windowMs = 10 * 60 * 1000, 
       }
       const m = /^\/mcp\/([^/]+)\/?$/.exec(url.pathname);
       if (m) return await mcp(req, res, decodeURIComponent(m[1]), url);
+      const h = /^\/hook\/([^/]+)\/?$/.exec(url.pathname);
+      if (h) {
+        if (!(h[1] in CLIENTS)) return res.writeHead(404, { "Content-Type": "text/plain" }).end(`Receipts: use /hook/ followed by one of ${Object.keys(CLIENTS).join(", ")}.`);
+        return await hook(req, res, h[1]);
+      }
       // Opening the page with ?key= keeps you signed in for a day.
       if (token && url.searchParams.get("key") && req.method === "GET" && url.pathname === "/") {
         const secure = req.headers["x-forwarded-proto"] === "https" || req.socket.encrypted ? "; Secure" : "";
@@ -267,11 +287,12 @@ export function createServeHandler({ servers, token, windowMs = 10 * 60 * 1000, 
   return handler;
 }
 
-export function serve({ config, port, host }) {
+export function serve({ config, port, host, configGiven = true }) {
   const say = (s) => process.stdout.write(s + "\n");
   let cfg;
   try {
-    cfg = loadServeConfig(config);
+    // No receipts.json and none asked for: record cloud sessions' hooks only.
+    cfg = !configGiven && !fs.existsSync(config) ? { servers: {} } : loadServeConfig(config);
   } catch (e) {
     say(`receipts serve: couldn't read ${config}: ${e.message}`);
     say(`  It should look like {"servers": {"stripe": {"command": "npx", "args": ["-y", "@stripe/mcp"]}}}`);
@@ -288,8 +309,10 @@ export function serve({ config, port, host }) {
   const server = http.createServer(handler);
   server.listen(port, host, () => {
     const base = `http://${host.includes(":") ? `[${host}]` : host}:${server.address().port}`;
-    say(`Receipts is serving ${Object.keys(cfg.servers).length} tool server${Object.keys(cfg.servers).length === 1 ? "" : "s"} on ${base}`);
+    const n = Object.keys(cfg.servers).length;
+    say(n ? `Receipts is serving ${n} tool server${n === 1 ? "" : "s"} on ${base}` : `Receipts is running on ${base}, with no tool servers (none in receipts.json)`);
     for (const name of Object.keys(cfg.servers)) say(`  ${name}  ${base}/mcp/${name}`);
+    say(`  cloud sessions' hooks  ${base}/hook/claude-code`);
     say(`  page  ${base}/`);
     say(`Receipts are kept in ${store.dir()}${token ? "" : ". No key set: only this computer can connect."}`);
   });
